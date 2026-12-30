@@ -32,5 +32,12 @@ class AuthRepository {
     }
   }
 
-  Future<void> signOut() => _client.auth.signOut();
+  Future<void> signOut() async {
+    try {
+      await _client.auth.signOut();
+    } catch (_) {
+      // The local session is cleared before the server call, so a failure here
+      // (offline, or the account was just deleted) must not trap the user.
+    }
+  }
 }

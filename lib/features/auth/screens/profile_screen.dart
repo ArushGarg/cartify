@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
+import '../../../core/di/injection.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../account/data/account_repository.dart';
 import '../../cart/cubit/cart_cubit.dart';
 import '../../orders/cubit/orders_cubit.dart';
 import '../../orders/screens/order_history_screen.dart';
@@ -58,6 +60,77 @@ class ProfileScreen extends StatelessWidget {
       MaterialPageRoute(builder: (_) => const LoginScreen()),
           (route) => false,
     );
+  }
+
+  Future<void> _deleteAccount(BuildContext context) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: _card,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: const Text('Delete account?',
+            style:
+            TextStyle(color: Colors.white, fontWeight: FontWeight.w800)),
+        content: const Text(
+          'This permanently deletes your account and your order history. '
+              'This cannot be undone.',
+          style: TextStyle(color: Colors.white60),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel',
+                style: TextStyle(color: Colors.white54)),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Delete',
+                style: TextStyle(
+                    color: AppTheme.error, fontWeight: FontWeight.w700)),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed != true || !context.mounted) return;
+
+    // Grab everything we need BEFORE the async gap
+    final navigator = Navigator.of(context);
+    final messenger = ScaffoldMessenger.of(context);
+    final cart = context.read<CartCubit>();
+    final wishlist = context.read<WishlistCubit>();
+    final orders = context.read<OrdersCubit>();
+    final auth = context.read<AuthCubit>();
+
+    showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => const PopScope(
+        canPop: false,
+        child: Center(
+          child: CircularProgressIndicator(color: AppTheme.primary),
+        ),
+      ),
+    );
+
+    try {
+      await getIt<AccountRepository>().deleteAccount();
+      cart.clearCart();
+      wishlist.clearWishlist();
+      orders.reset();
+      await auth.signOut();
+      navigator.pushAndRemoveUntil(
+        MaterialPageRoute(builder: (_) => const LoginScreen()),
+            (route) => false,
+      );
+    } on AccountFailure catch (e) {
+      navigator.pop(); // close the progress dialog
+      messenger.showSnackBar(SnackBar(
+        content: Text(e.message),
+        backgroundColor: AppTheme.error,
+        behavior: SnackBarBehavior.floating,
+      ));
+    }
   }
 
   @override
@@ -153,6 +226,14 @@ class ProfileScreen extends StatelessWidget {
                     shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(50)),
                   ),
+                ),
+              ),
+              const SizedBox(height: 6),
+              Center(
+                child: TextButton(
+                  onPressed: () => _deleteAccount(context),
+                  child: const Text('Delete account',
+                      style: TextStyle(color: Colors.white38, fontSize: 13)),
                 ),
               ),
             ],

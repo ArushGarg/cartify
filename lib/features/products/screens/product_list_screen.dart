@@ -9,6 +9,8 @@ import '../../../core/widgets/product_card.dart';
 import '../../auth/screens/profile_screen.dart';
 import '../../cart/cubit/cart_cubit.dart';
 import '../../cart/screens/cart_screen.dart';
+import '../../profile/cubit/profile_cubit.dart';
+import '../../profile/screens/profile_setup_screen.dart';
 import '../../wishlist/cubit/wishlist_cubit.dart';
 import '../../wishlist/screens/wishlist_screen.dart';
 import '../cubit/product_cubit.dart';
@@ -35,7 +37,7 @@ void _openProduct(BuildContext context, Product product) {
   );
 }
 
-// ─── Shell with floating pill nav ─────────────────────────────────────────────
+// ─── Gate: no profile yet -> setup screen, otherwise the app ──────────────────
 
 class ProductListScreen extends StatefulWidget {
   const ProductListScreen({super.key});
@@ -45,6 +47,57 @@ class ProductListScreen extends StatefulWidget {
 }
 
 class _ProductListScreenState extends State<ProductListScreen> {
+  @override
+  void initState() {
+    super.initState();
+    final profile = context.read<ProfileCubit>();
+    if (profile.state.status == ProfileStatus.initial) profile.load();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return BlocBuilder<ProfileCubit, ProfileState>(
+      builder: (context, state) {
+        if (state.profile != null) return const _MainShell();
+
+        switch (state.status) {
+          case ProfileStatus.failure:
+            return Scaffold(
+              backgroundColor: _navy,
+              body: _ErrorView(
+                title: 'Could not load your profile',
+                message: state.errorMessage ?? 'Something went wrong.',
+                onRetry: () => context.read<ProfileCubit>().load(),
+              ),
+            );
+          case ProfileStatus.missing:
+          case ProfileStatus.saving:
+            return const ProfileSetupScreen();
+          case ProfileStatus.initial:
+          case ProfileStatus.loading:
+          case ProfileStatus.ready:
+            return const Scaffold(
+              backgroundColor: _navy,
+              body: Center(
+                child: CircularProgressIndicator(color: AppTheme.primary),
+              ),
+            );
+        }
+      },
+    );
+  }
+}
+
+// ─── Shell with floating pill nav ─────────────────────────────────────────────
+
+class _MainShell extends StatefulWidget {
+  const _MainShell();
+
+  @override
+  State<_MainShell> createState() => _MainShellState();
+}
+
+class _MainShellState extends State<_MainShell> {
   int _index = 0;
 
   @override
@@ -135,7 +188,8 @@ class _NavItem extends StatelessWidget {
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 250),
         curve: Curves.easeInOut,
-        padding: EdgeInsets.symmetric(horizontal: selected ? 18 : 14, vertical: 10),
+        padding:
+        EdgeInsets.symmetric(horizontal: selected ? 18 : 14, vertical: 10),
         decoration: BoxDecoration(
           color: selected ? AppTheme.primary : Colors.transparent,
           borderRadius: BorderRadius.circular(28),
@@ -208,6 +262,7 @@ class _HomeTab extends StatelessWidget {
         }
         if (state.status == ProductStatus.failure) {
           return _ErrorView(
+            title: 'Could not load products',
             message: state.errorMessage ?? 'Something went wrong.',
             onRetry: () => context.read<ProductCubit>().load(),
           );
@@ -277,22 +332,54 @@ class _HomeTab extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(_greeting,
-                      style:
-                      const TextStyle(color: Colors.white60, fontSize: 14)),
-                  const Text('Arush 👋',
-                      style: TextStyle(
-                          color: Colors.white,
-                          fontSize: 26,
-                          fontWeight: FontWeight.w800,
-                          letterSpacing: -0.5)),
-                ],
+              // Tapping the greeting opens "Edit profile"
+              Expanded(
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () => Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => const ProfileSetupScreen(editing: true),
+                    ),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(_greeting,
+                          style: const TextStyle(
+                              color: Colors.white60, fontSize: 14)),
+                      BlocBuilder<ProfileCubit, ProfileState>(
+                        buildWhen: (prev, curr) =>
+                        prev.profile?.fullName != curr.profile?.fullName,
+                        builder: (context, state) => Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Flexible(
+                              child: Text(
+                                state.profile?.firstName ?? '',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 26,
+                                    fontWeight: FontWeight.w800,
+                                    letterSpacing: -0.5),
+                              ),
+                            ),
+                            const SizedBox(width: 6),
+                            const Text('👋', style: TextStyle(fontSize: 24)),
+                            const SizedBox(width: 8),
+                            const Icon(Icons.edit_outlined,
+                                color: Colors.white38, size: 14),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
               ),
+              const SizedBox(width: 12),
               Stack(
                 children: [
                   Container(
@@ -510,8 +597,13 @@ class _CategoryChip extends StatelessWidget {
 }
 
 class _ErrorView extends StatelessWidget {
-  const _ErrorView({required this.message, required this.onRetry});
+  const _ErrorView({
+    required this.title,
+    required this.message,
+    required this.onRetry,
+  });
 
+  final String title;
   final String message;
   final VoidCallback onRetry;
 
@@ -525,8 +617,8 @@ class _ErrorView extends StatelessWidget {
           children: [
             const Icon(Icons.wifi_off_rounded, color: Colors.white38, size: 56),
             const SizedBox(height: 16),
-            const Text('Could not load products',
-                style: TextStyle(
+            Text(title,
+                style: const TextStyle(
                     color: Colors.white,
                     fontWeight: FontWeight.w700,
                     fontSize: 16)),

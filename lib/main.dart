@@ -15,6 +15,7 @@ import 'features/cart/cubit/cart_cubit.dart';
 import 'features/orders/cubit/orders_cubit.dart';
 import 'features/products/bloc/search_bloc.dart';
 import 'features/products/cubit/product_cubit.dart';
+import 'features/profile/cubit/profile_cubit.dart';
 import 'features/wishlist/cubit/wishlist_cubit.dart';
 
 Future<void> main() async {
@@ -46,6 +47,7 @@ class CartifyApp extends StatelessWidget {
     return MultiBlocProvider(
       providers: [
         BlocProvider(create: (_) => getIt<AuthCubit>()),
+        BlocProvider(create: (_) => getIt<ProfileCubit>()),
         BlocProvider(create: (_) => getIt<ProductCubit>()..load()),
         BlocProvider(create: (_) => getIt<SearchBloc>()),
         BlocProvider(create: (_) => getIt<CartCubit>()),
@@ -53,11 +55,19 @@ class CartifyApp extends StatelessWidget {
         BlocProvider(create: (_) => getIt<OrdersCubit>()),
         // CheckoutBloc is NOT here: it is scoped to the checkout route
       ],
-      child: MaterialApp(
-        title: 'Cartify',
-        debugShowCheckedModeBanner: false,
-        theme: AppTheme.lightTheme,
-        home: const SplashScreen(),
+      // When anyone logs out or deletes their account, forget their profile
+      // so the next user never sees the previous user's name.
+      child: BlocListener<AuthCubit, AuthFlowState>(
+        listenWhen: (prev, curr) =>
+        prev.status != AuthFlowStatus.unauthenticated &&
+            curr.status == AuthFlowStatus.unauthenticated,
+        listener: (context, _) => context.read<ProfileCubit>().reset(),
+        child: MaterialApp(
+          title: 'Cartify',
+          debugShowCheckedModeBanner: false,
+          theme: AppTheme.lightTheme,
+          home: const SplashScreen(),
+        ),
       ),
     );
   }
